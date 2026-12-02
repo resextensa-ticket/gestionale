@@ -234,7 +234,20 @@ input:focus { border-color: var(--nero); }
       <span style="color:var(--testo-light);font-size:10px;letter-spacing:0.08em">⏱ Riepilogo scade tra</span>
       <span class="timer-count" id="timer-count">10:00</span>
     </div>
-    <div class="mappa-container">
+    <div id="blocco-quantita" style="display:none">
+      <div class="form-section" style="text-align:center;padding:36px 20px">
+        <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:var(--testo-light);margin-bottom:6px">Posti non assegnati</div>
+        <div style="font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:300;margin-bottom:22px">Quante persone parteciperanno?</div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:22px">
+          <button type="button" class="btn btn-outline" id="q-meno" onclick="cambiaQuantita(-1)" style="width:52px;height:52px;font-size:22px;padding:0;display:flex;align-items:center;justify-content:center">−</button>
+          <div id="q-valore" style="font-family:'Cormorant Garamond',serif;font-size:56px;font-weight:300;min-width:70px;line-height:1">0</div>
+          <button type="button" class="btn btn-outline" id="q-piu" onclick="cambiaQuantita(1)" style="width:52px;height:52px;font-size:22px;padding:0;display:flex;align-items:center;justify-content:center">+</button>
+        </div>
+        <div id="q-info" style="font-size:11px;color:var(--testo-light);margin-top:20px;letter-spacing:0.05em"></div>
+        <div style="font-size:11px;color:var(--testo-light);margin-top:10px;max-width:420px;margin-left:auto;margin-right:auto">Riceverai un biglietto con QR code per ogni persona. Il posto non è assegnato: l'ingresso è libero fino a esaurimento dei posti disponibili.</div>
+      </div>
+    </div>
+    <div class="mappa-container" id="blocco-mappa">
       <div class="mappa-zoom-bar" id="mappa-zoom-bar">
         <button type="button" onclick="mappaZoom(-1)" aria-label="Riduci">−</button>
         <button type="button" onclick="mappaZoom(0)">Adatta allo schermo</button>
@@ -506,11 +519,13 @@ async function openMappa(spettacolo) {
   try {
     currentTeatro = teatri.find(t => t.id === spettacolo.teatro_id);
     if (!currentTeatro) throw new Error('Teatro non trovato');
+    senzaPostiAttivo = spettacoloSenzaPosti(spettacolo, currentTeatro);
     const snap = await db.collection('prenotazioni')
       .where('spettacolo_id','==',spettacolo.id)
       .where('stato','in',['prenotata','confermata','utilizzata','riservata','assegnata'])
       .get();
     postiPrenotati = new Set();
+    bigliettiOccupati = 0;
     const ora = new Date();
     snap.docs.forEach(d => {
       const p = d.data();
@@ -519,14 +534,25 @@ async function openMappa(spettacolo) {
         const scade = p.scade_il.toDate();
         if (scade < ora) return; // scaduta — posto libero
       }
+      bigliettiOccupati += (p.biglietti || []).length;
       (p.biglietti || []).forEach(b => postiPrenotati.add(`${b.settore_id}-${b.fila}-${b.posto}`));
     });
     const d = spettacolo.data_ora.toDate();
     document.getElementById('mappa-titolo').textContent = spettacolo.titolo;
     document.getElementById('mappa-meta').textContent = currentTeatro.nome + ' — ' + d.toLocaleDateString('it',{weekday:'long',day:'numeric',month:'long'}) + ' ore ' + d.toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'});
-    renderMappa();
-    goToStep(2);
-    mappaScale = null; applyMappaScale(); requestAnimationFrame(applyMappaScale);
+    document.getElementById('blocco-quantita').style.display = senzaPostiAttivo ? 'block' : 'none';
+    document.getElementById('blocco-mappa').style.display = senzaPostiAttivo ? 'none' : '';
+    if (senzaPostiAttivo) {
+      capienzaSpettacolo = parseInt(spettacolo.capienza || currentTeatro.capienza || 0, 10);
+      if (!capienzaSpettacolo) throw new Error('Capienza non impostata per questo spettacolo');
+      aggiornaQuantitaUI();
+      updateSelezione();
+      goToStep(2);
+    } else {
+      renderMappa();
+      goToStep(2);
+      mappaScale = null; applyMappaScale(); requestAnimationFrame(applyMappaScale);
+    }
   } catch(e) { toast('Errore: ' + e.message, 'error'); }
   hideLoading();
 }
@@ -598,6 +624,31 @@ function renderMappa() {
 
 // ── Zoom mappa: all'apertura la platea è adattata alla larghezza dello schermo ──
 let mappaScale = null;      // null = adatta allo schermo
+let senzaPostiAttivo = false; // spettacolo con sola prenotazione (posti non assegnati)
+let capienzaSpettacolo = 0, bigliettiOccupati = 0;
+function spettacoloSenzaPosti(sp, teatro) {
+  if (!sp) return false;
+  if (sp.assegnazione_posti === 'nessuna') return true;
+  if (sp.assegnazione_posti === 'scelta') return false;
+  return !!teatro && !((teatro.settori || []).some(st => (st.file || []).length)); // teatro senza pianta
+}
+function postiDisponibiliLibero() { return Math.max(0, capienzaSpettacolo - bigliettiOccupati); }
+function cambiaQuantita(d) {
+  const max = Math.min(MAX_POSTI, postiDisponibiliLibero());
+  const n = Math.max(0, Math.min(max, postiSelezionati.length + d));
+  postiSelezionati = Array.from({ length: n }, (_, i) => ({ key: 'libero-' + (i + 1), settore_id: 'libero', fila: '', posto: i + 1 }));
+  aggiornaQuantitaUI();
+  updateSelezione();
+}
+function aggiornaQuantitaUI() {
+  const max = Math.min(MAX_POSTI, postiDisponibiliLibero());
+  const n = postiSelezionati.length;
+  document.getElementById('q-valore').textContent = n;
+  document.getElementById('q-meno').disabled = n <= 0;
+  document.getElementById('q-piu').disabled = n >= max;
+  const resto = postiDisponibiliLibero();
+  document.getElementById('q-info').textContent = resto <= 0 ? 'Posti esauriti' : (resto <= 20 ? 'Ultimi ' + resto + ' posti disponibili' : 'Massimo ' + MAX_POSTI + ' persone per prenotazione');
+}
 let mappaCurScale = 1;
 function applyMappaScale() {
   const el = document.getElementById('mappa-posti');
@@ -646,10 +697,10 @@ function togglePosto(div, key, settoreId, fila, numero) {
 
 function updateSelezione() {
   document.getElementById('sel-count').textContent = postiSelezionati.length;
-  document.getElementById('sel-lista').textContent = postiSelezionati.map(p => `${p.fila}${p.posto}`).join(', ') || 'Clicca sui posti';
+  document.getElementById('sel-lista').textContent = senzaPostiAttivo ? (postiSelezionati.length ? postiSelezionati.length + (postiSelezionati.length === 1 ? ' ingresso' : ' ingressi') : 'Scegli quante persone') : (postiSelezionati.map(p => `${p.fila}${p.posto}`).join(', ') || 'Clicca sui posti');
   document.getElementById('btn-continua-mappa').disabled = postiSelezionati.length === 0;
   const warn = document.getElementById('max-warning');
-  warn.textContent = postiSelezionati.length >= MAX_POSTI ? 'Massimo ' + MAX_POSTI + ' posti raggiunto' : postiSelezionati.length > 0 ? (MAX_POSTI - postiSelezionati.length) + ' posti ancora selezionabili' : '';
+  warn.textContent = senzaPostiAttivo ? '' : postiSelezionati.length >= MAX_POSTI ? 'Massimo ' + MAX_POSTI + ' posti raggiunto' : postiSelezionati.length > 0 ? (MAX_POSTI - postiSelezionati.length) + ' posti ancora selezionabili' : '';
   // Mostra totale se lo spettacolo è a pagamento
   const totEl = document.getElementById('sel-totale');
   if (totEl && currentSpettacolo?.prezzi) {
@@ -664,7 +715,7 @@ function goToDati() {
   const d = currentSpettacolo.data_ora.toDate();
   document.getElementById('recap-titolo').textContent = currentSpettacolo.titolo;
   document.getElementById('recap-meta').textContent = currentTeatro.nome + ' · ' + d.toLocaleDateString('it',{day:'numeric',month:'long'}) + ' ore ' + d.toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'});
-  document.getElementById('recap-posti').textContent = 'Posti: ' + postiSelezionati.map(p => 'Fila ' + p.fila + ' posto ' + p.posto).join(', ');
+  document.getElementById('recap-posti').textContent = (senzaPostiAttivo ? 'Prenotazione per ' + postiSelezionati.length + (postiSelezionati.length === 1 ? ' persona (posto non assegnato)' : ' persone (posti non assegnati)') : 'Posti: ' + postiSelezionati.map(p => 'Fila ' + p.fila + ' posto ' + p.posto).join(', '));
   goToStep(3);
   startTimer();
 }
@@ -765,7 +816,7 @@ async function inviaEmailBiglietti(nome, cognome, email, d, qrBase) {
         spettacolo_titolo: currentSpettacolo.titolo,
         spettacolo_data: d.toLocaleDateString('it',{weekday:'long',day:'numeric',month:'long',year:'numeric'}) + ' ore ' + d.toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'}),
         teatro_nome: currentTeatro.nome + ' — ' + currentTeatro.citta,
-        posti: 'Fila ' + p.fila + ' Posto ' + p.posto + (n > 1 ? ' (biglietto ' + (i + 1) + ' di ' + n + ')' : ''),
+        posti: (p.settore_id === 'libero' ? 'Ingresso libero, posto non assegnato' : 'Fila ' + p.fila + ' Posto ' + p.posto) + (n > 1 ? ' (biglietto ' + (i + 1) + ' di ' + n + ')' : ''),
         qr_url: 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(codiceBiglietto(qrBase, i))
       });
       ok++;
@@ -939,7 +990,7 @@ async function confermaPrenotazione() {
       if (timerInterval) clearInterval(timerInterval);
       document.getElementById('pag-titolo').textContent = currentSpettacolo.titolo;
       document.getElementById('pag-meta').textContent = currentTeatro.nome + ' · ' + d.toLocaleDateString('it',{day:'numeric',month:'long'}) + ' ore ' + d.toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'});
-      document.getElementById('pag-posti').textContent = 'Posti: ' + postiSelezionati.map(p => 'Fila ' + p.fila + ' posto ' + p.posto).join(', ');
+      document.getElementById('pag-posti').textContent = (senzaPostiAttivo ? 'Prenotazione per ' + postiSelezionati.length + (postiSelezionati.length === 1 ? ' persona (posto non assegnato)' : ' persone (posti non assegnati)') : 'Posti: ' + postiSelezionati.map(p => 'Fila ' + p.fila + ' posto ' + p.posto).join(', '));
       document.getElementById('pag-totale').textContent = '€ ' + currentImportoTotale.toFixed(2);
       goToStep(4);
     } catch(e) { toast('Errore: ' + e.message, 'error'); }
@@ -963,7 +1014,7 @@ function mostraConferma(docId, qrCode, prenotazione, dataSpettacolo) {
     qr.style.cssText = 'display:inline-block';
     const lab = document.createElement('div');
     lab.style.cssText = 'font-size:13px;margin-top:8px';
-    lab.textContent = 'Fila ' + bg.fila + ' · Posto ' + bg.posto + (n > 1 ? '  (' + (i + 1) + ' di ' + n + ')' : '');
+    lab.textContent = (bg.settore_id === 'libero' ? 'Ingresso libero · posto non assegnato' : 'Fila ' + bg.fila + ' · Posto ' + bg.posto) + (n > 1 ? '  (' + (i + 1) + ' di ' + n + ')' : '');
     const cod = document.createElement('div');
     cod.style.cssText = 'font-size:10px;color:#888;margin-top:2px';
     cod.textContent = code;
@@ -972,7 +1023,7 @@ function mostraConferma(docId, qrCode, prenotazione, dataSpettacolo) {
     new QRCode(qr, { text: code, width: 200, height: 200, colorDark: '#0A0A0A', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
   });
   document.getElementById('conf-id').textContent = (n > 1 ? n + ' biglietti · ' : '') + 'Codice prenotazione: ' + qrCode;
-  const postiStr = prenotazione.biglietti.map(b => 'Fila ' + b.fila + ' Posto ' + b.posto).join(', ');
+  const postiStr = prenotazione.biglietti.every(b => b.settore_id === 'libero') ? (prenotazione.biglietti.length + (prenotazione.biglietti.length === 1 ? ' ingresso' : ' ingressi') + ' (posti non assegnati)') : prenotazione.biglietti.map(b => 'Fila ' + b.fila + ' Posto ' + b.posto).join(', ');
   document.getElementById('conf-dettagli').innerHTML = `
     <div class="dettaglio-row"><span class="dettaglio-key">Spettacolo</span><span class="dettaglio-val">${currentSpettacolo.titolo}</span></div>
     <div class="dettaglio-row"><span class="dettaglio-key">Data</span><span class="dettaglio-val">${dataSpettacolo.toLocaleDateString('it',{day:'numeric',month:'long',year:'numeric'})}</span></div>
@@ -984,6 +1035,7 @@ function mostraConferma(docId, qrCode, prenotazione, dataSpettacolo) {
 }
 
 function nuovaPrenotazione() {
+  senzaPostiAttivo = false;
   postiSelezionati = [];
   currentSpettacolo = null;
   currentTeatro = null;
