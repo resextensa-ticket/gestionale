@@ -477,15 +477,17 @@ function renderSpettacoli() {
     const d = s.data_ora.toDate();
     const tip = tipologiaSpettacolo(s);
     const ctaStyle = 'width:100%;justify-content:center;margin-top:14px';
-    const cta = tip === 'libero'
-      ? '<div style="margin-top:14px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.7">Nessuna prenotazione necessaria</div>'
+    const soloInfo = tip === 'libero' || tip === 'pagamento_loco'; // nessuna prenotazione sul sito
+    const infoIng = s.info_ingresso ? '<div style="margin-top:10px;font-size:12px">' + String(s.info_ingresso).replace(/</g, '&lt;') + '</div>' : '';
+    const cta = soloInfo
+      ? '<div style="margin-top:14px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.7">' + (tip === 'libero' ? 'Nessuna prenotazione necessaria' : 'Biglietti in vendita all\'ingresso') + '</div>' + infoIng
       : tip === 'prenotazione'
         ? '<button class="btn btn-primary" style="' + ctaStyle + '">PRENOTA ORA</button>'
         : '<button class="btn btn-primary" style="' + ctaStyle + '">ACQUISTA BIGLIETTI</button>';
-    const senza = tip !== 'libero' && tip !== 'pagamento' && spettacoloSenzaPosti(s, teatro);
+    const senza = tip === 'prenotazione' && spettacoloSenzaPosti(s, teatro);
     const capSp = parseInt(s.capienza || (teatro && teatro.capienza) || 0, 10);
-    const clic = tip === 'libero' ? '' : ` onclick="openMappa(spettacoli.find(x=>x.id==='${s.id}'))"`;
-    return `<div class="spettacolo-card${tip === 'libero' ? ' libero' : ''}" id="card-${s.id}"${clic}>
+    const clic = soloInfo ? '' : ` onclick="openMappa(spettacoli.find(x=>x.id==='${s.id}'))"`;
+    return `<div class="spettacolo-card${soloInfo ? ' libero' : ''}" id="card-${s.id}"${clic}>
       <div class="card-top">
         <div class="card-data">
           <div class="card-giorno">${d.getDate()}</div>
@@ -501,8 +503,8 @@ function renderSpettacoli() {
         <div class="card-teatro">${teatro ? teatro.nome + ' — ' + teatro.citta : '—'}</div>
         ${s.descrizione ? `<div class="card-desc">${s.descrizione.slice(0,100)}${s.descrizione.length>100?'...':''}</div>` : ''}
         <div class="card-footer">
-          <span class="card-badge">${tip === 'libero' ? 'Ingresso libero' : tip === 'prenotazione' ? 'Con prenotazione' : 'A pagamento'}</span>
-          <span class="card-posti" id="disp-${s.id}">${senza ? (capSp ? 'Posti disponibili: … / ' + capSp : '') : (teatro && teatro.capienza_totale ? teatro.capienza_totale + ' posti' : '')}</span>
+          <span class="card-badge">${tip === 'libero' ? 'Ingresso libero' : tip === 'pagamento_loco' ? 'Pagamento in loco' : tip === 'prenotazione' ? 'Con prenotazione' : 'A pagamento'}</span>
+          <span class="card-posti" id="disp-${s.id}">${senza ? (capSp ? 'Posti disponibili: … / ' + capSp : '') : (!soloInfo && teatro && teatro.capienza_totale ? teatro.capienza_totale + ' posti' : '')}</span>
         </div>
         ${cta}
         <div class="occupazione-bar"><div class="occupazione-fill" id="fill-${s.id}" style="width:0%"></div></div>
@@ -513,7 +515,7 @@ function renderSpettacoli() {
   spettacoli.forEach(s => {
     const teatro = teatri.find(t => t.id === s.teatro_id);
     const tip = tipologiaSpettacolo(s);
-    if (tip === 'libero' || tip === 'pagamento' || !spettacoloSenzaPosti(s, teatro)) return;
+    if (tip !== 'prenotazione' || !spettacoloSenzaPosti(s, teatro)) return;
     const cap = parseInt(s.capienza || (teatro && teatro.capienza) || 0, 10);
     if (!cap) return;
     caricaDisponibilita(s, cap);
@@ -545,7 +547,7 @@ async function caricaDisponibilita(s, cap) {
 
 async function openMappa(spettacolo) {
   if (!spettacolo) return;
-  if (tipologiaSpettacolo(spettacolo) === 'libero') return; // ingresso libero: nessuna prenotazione
+  if (['libero', 'pagamento_loco'].includes(tipologiaSpettacolo(spettacolo))) return; // nessuna prenotazione sul sito
   currentSpettacolo = spettacolo;
   postiSelezionati = [];
   updateSelezione();
