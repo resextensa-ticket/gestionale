@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.17</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.18</div>
     </div>
   </div>
 
@@ -1429,9 +1429,9 @@
         <div class="form-hint">Se lasci vuoto si usa la capienza indicata nel teatro.</div>
       </div>
       <div class="form-group" id="s-info-group" style="display:none">
-        <label>Informazioni sull'ingresso (facoltativo)</label>
-        <input type="text" id="s-info-ingresso" maxlength="120" placeholder="es. Biglietto € 10, acquistabile in cassa">
-        <div class="form-hint">Compare sulla scheda dello spettacolo nel sito pubblico.</div>
+        <label id="s-info-label">Note (facoltativo)</label>
+        <input type="text" id="s-info-ingresso" maxlength="160" placeholder="es. Biglietto € 10, acquistabile in cassa">
+        <div class="form-hint">Compare sulla scheda dello spettacolo e nella pagina di prenotazione.</div>
       </div>
       <div id="s-prezzi-section" style="display:none">
         <div style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:var(--testo-light);margin-bottom:10px">Prezzi per settore</div>
@@ -2329,7 +2329,13 @@ function toggleTipologia() {
   const _capT = _tt ? (parseInt(_tt.capienza, 10) || 0) : 0;
   document.getElementById('s-capienza-group').style.display = v === 'prenotazione_nessuna' ? 'block' : 'none';
   document.getElementById('s-capienza').placeholder = _capT ? 'vuoto = capienza del teatro (' + _capT + ')' : 'es. 80';
-  document.getElementById('s-info-group').style.display = (v === 'libero' || v === 'pagamento_loco') ? 'block' : 'none';
+  document.getElementById('s-info-group').style.display = v === 'pagamento' ? 'none' : 'block';
+  document.getElementById('s-info-label').textContent = v.startsWith('prenotazione')
+    ? 'Note sui prezzi da pagare on site (facoltativo)'
+    : "Informazioni sull'ingresso (facoltativo)";
+  document.getElementById('s-info-ingresso').placeholder = v.startsWith('prenotazione')
+    ? 'es. Intero € 10, ridotto € 7: si paga all\'ingresso'
+    : 'es. Biglietto € 10, acquistabile in cassa';
   const hint = {
     prenotazione_nessuna: 'Sul sito compare "PRENOTA ORA": il pubblico indica quante persone vengono (posto non assegnato), con contatore dei posti disponibili. Un biglietto con QR per persona.',
     prenotazione_scelta: 'Sul sito compare "PRENOTA ORA": il pubblico sceglie il posto sulla pianta, senza pagamento. Il teatro deve avere la pianta.',
@@ -2407,7 +2413,7 @@ async function salvaSpettacolo() {
     prenotazione_obbligatoria: tipologia === 'prenotazione' || tipologia === 'pagamento',
     assegnazione_posti: assegnazione,
   };
-  const infoIng = (tipologia === 'libero' || tipologia === 'pagamento_loco') ? document.getElementById('s-info-ingresso').value.trim() : '';
+  const infoIng = tipologia !== 'pagamento' ? document.getElementById('s-info-ingresso').value.trim() : '';
   if (infoIng) data.info_ingresso = infoIng;
   else if (editingSpettacoloId) data.info_ingresso = firebase.firestore.FieldValue.delete();
   if (assegnazione === 'nessuna' && capienza > 0 && tipologia === 'prenotazione') data.capienza = capienza;
