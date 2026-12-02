@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.13</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.14</div>
     </div>
   </div>
 
@@ -1408,9 +1408,21 @@
         <select id="s-tipologia" onchange="toggleTipologia()">
           <option value="libero">Ingresso libero (senza prenotazione)</option>
           <option value="pagamento">A pagamento</option>
-          <option value="prenotazione">Con prenotazione (gratuito, posto assegnato)</option>
+          <option value="prenotazione">Con prenotazione (gratuito)</option>
         </select>
         <div class="form-hint" id="s-tipologia-hint"></div>
+      </div>
+      <div class="form-group" id="s-assegnazione-group">
+        <label>Assegnazione dei posti</label>
+        <select id="s-assegnazione" onchange="toggleTipologia()">
+          <option value="scelta">Il pubblico sceglie il posto sulla pianta</option>
+          <option value="nessuna">Solo prenotazione, posto non assegnato</option>
+        </select>
+        <div class="form-hint" id="s-assegnazione-hint"></div>
+      </div>
+      <div class="form-group" id="s-capienza-group" style="display:none">
+        <label>Capienza massima (numero di ingressi prenotabili)</label>
+        <input type="number" id="s-capienza" min="1" step="1" placeholder="es. 80">
       </div>
       <div id="s-prezzi-section" style="display:none">
         <div style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:var(--testo-light);margin-bottom:10px">Prezzi per settore</div>
@@ -1822,7 +1834,7 @@ function updateDashboard() {
   } else {
     ultimeEl.innerHTML = ultime.map(p => {
       const sp = spettacoli.find(s => s.id === p.spettacolo_id);
-      const posti = (p.biglietti || []).map(b => `${b.fila}${b.posto}`).join(', ');
+      const posti = (p.biglietti || []).map(postoCorto).join(', ');
       return `
         <div class="spettacolo-item">
           <div class="sp-info">
@@ -2195,6 +2207,10 @@ function openModalSpettacolo(id = null) {
       document.getElementById('s-durata').value = s.durata_minuti || '';
       document.getElementById('s-stato').value = s.stato || 'bozza';
       document.getElementById('s-tipologia').value = tipologiaSpettacolo(s);
+      const _tt = teatri.find(t => t.id === s.teatro_id);
+      const _senzaMappa = !((_tt?.settori || []).some(st => (st.file || []).length));
+      document.getElementById('s-assegnazione').value = s.assegnazione_posti || (_senzaMappa ? 'nessuna' : 'scelta');
+      document.getElementById('s-capienza').value = s.capienza || '';
       toggleTipologia();
       locandinaCorrente = s.locandina || null;
     }
@@ -2206,6 +2222,8 @@ function openModalSpettacolo(id = null) {
     document.getElementById('s-durata').value = '';
     document.getElementById('s-stato').value = 'bozza';
     document.getElementById('s-tipologia').value = 'pagamento';
+    document.getElementById('s-assegnazione').value = 'scelta';
+    document.getElementById('s-capienza').value = '';
     toggleTipologia();
     locandinaCorrente = null;
   }
@@ -2294,9 +2312,19 @@ function toggleTipologia() {
   const hint = {
     libero: 'Sul sito compare "Ingresso libero": nessuna prenotazione e nessuna scelta del posto.',
     pagamento: 'Sul sito il pubblico sceglie i posti e paga online.',
-    prenotazione: 'Sul sito compare "PRENOTA ORA": il pubblico sceglie il posto, senza pagamento.'
+    prenotazione: 'Sul sito compare "PRENOTA ORA": prenotazione gratuita, senza pagamento (con posto scelto o non assegnato, vedi sotto).'
   }[tip];
   document.getElementById('s-tipologia-hint').textContent = hint;
+  // Senza assegnazione dei posti: solo per eventi gratuiti (con prenotazione)
+  const sel = document.getElementById('s-assegnazione');
+  const gruppo = document.getElementById('s-assegnazione-group');
+  gruppo.style.display = tip === 'prenotazione' ? 'block' : 'none';
+  if (tip !== 'prenotazione') sel.value = 'scelta';
+  const senza = tip === 'prenotazione' && sel.value === 'nessuna';
+  document.getElementById('s-capienza-group').style.display = senza ? 'block' : 'none';
+  document.getElementById('s-assegnazione-hint').textContent = senza
+    ? 'Il pubblico indica solo quante persone vengono; ogni persona riceve un biglietto con QR. Le prenotazioni si chiudono al raggiungimento della capienza.'
+    : '';
   if (tip === 'pagamento') aggiornaPrezzSettori();
 }
 
@@ -2326,6 +2354,9 @@ async function salvaSpettacolo() {
   if (!titolo || !teatroId || !dataVal) { toast('Compila i campi obbligatori', 'error'); return; }
   const tipologia = document.getElementById('s-tipologia').value;
   const teatro = teatri.find(t => t.id === teatroId);
+  const assegnazione = tipologia === 'prenotazione' ? document.getElementById('s-assegnazione').value : 'scelta';
+  const capienza = parseInt(document.getElementById('s-capienza').value, 10) || 0;
+  if (assegnazione === 'nessuna' && capienza < 1) { toast('Indica la capienza massima', 'error'); return; }
   let prezzi = [];
   if (tipologia !== 'pagamento') {
     prezzi = [{ settore_id: 'tutti', nome: tipologia === 'libero' ? 'Ingresso libero' : 'Con prenotazione', importo: 0 }];
@@ -2349,7 +2380,10 @@ async function salvaSpettacolo() {
     prezzi,
     tipologia,
     prenotazione_obbligatoria: tipologia !== 'libero',
+    assegnazione_posti: assegnazione,
   };
+  if (assegnazione === 'nessuna') data.capienza = capienza;
+  else if (editingSpettacoloId) data.capienza = firebase.firestore.FieldValue.delete();
   if (locandinaCorrente) data.locandina = locandinaCorrente;
   else if (editingSpettacoloId && locandinaRimossa) data.locandina = firebase.firestore.FieldValue.delete();
 
@@ -2412,7 +2446,7 @@ function renderPrenotazioniList(list) {
   }
   tbody.innerHTML = list.map((p, i) => {
     const sp = spettacoli.find(s => s.id === p.spettacolo_id);
-    const posti = (p.biglietti || []).map(b => `${b.fila}${b.posto}`).join(', ');
+    const posti = (p.biglietti || []).map(postoCorto).join(', ');
     const data = p.creata_il ? p.creata_il.toDate().toLocaleDateString('it') : '—';
     return `
       <tr>
@@ -2643,6 +2677,8 @@ let scannerUltimoCodiceTs = 0;
 let scannerRecenti = [];
 let scannerAudioCtx = null;
 
+function postoCorto(b) { return b.settore_id === 'libero' ? 'ingresso libero ' + b.posto : '' + b.fila + b.posto; }
+function postoEsteso(b) { return b.settore_id === 'libero' ? 'Ingresso libero n. ' + b.posto + ' (posto non assegnato)' : 'Fila ' + b.fila + ' posto ' + b.posto; }
 function scEsc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -2745,7 +2781,7 @@ async function validaQR(codiceDaCamera) {
       const p = d.data();
       const nome = ((p.cliente && p.cliente.nome) || '') + ' ' + ((p.cliente && p.cliente.cognome) || '');
       const bigl = p.biglietti || [];
-      const etichetta = b => 'Fila ' + b.fila + ' posto ' + b.posto;
+      const etichetta = postoEsteso;
       const perBiglietto = bigl.some(b => b.qr_code);
       const idx = bigl.findIndex(b => b.qr_code === codice);
       const posti = idx >= 0 ? etichetta(bigl[idx]) : bigl.map(etichetta).join(' · ');
@@ -2821,13 +2857,13 @@ function scannerCerca() {
     let righe;
     if (perBiglietto) {
       righe = bigl.map(b => '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0">' +
-        '<span style="font-size:11px">Fila ' + scEsc(b.fila) + ' posto ' + scEsc(b.posto) + (b.utilizzato ? ' · <span style="color:var(--successo)">già entrato</span>' : '') + '</span>' +
+        '<span style="font-size:11px">' + scEsc(postoEsteso(b)) + (b.utilizzato ? ' · <span style="color:var(--successo)">già entrato</span>' : '') + '</span>' +
         (b.utilizzato ? '' : '<button class="btn btn-primary" style="font-size:10px;padding:5px 10px" data-codice="' + scEsc(b.qr_code) + '" onclick="validaQR(this.dataset.codice)">Ammetti</button>') +
         '</div>').join('');
     } else {
       const gia = p.stato === 'utilizzata';
       righe = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0"><span style="font-size:11px">' +
-        scEsc(bigl.map(b => b.fila + b.posto).join(', ')) + (gia ? ' · già entrati' : '') + '</span>' +
+        scEsc(bigl.map(postoCorto).join(', ')) + (gia ? ' · già entrati' : '') + '</span>' +
         (gia || !p.qr_code ? '' : '<button class="btn btn-primary" style="font-size:10px;padding:5px 10px" data-codice="' + scEsc(p.qr_code) + '" onclick="validaQR(this.dataset.codice)">Ammetti tutti</button>') + '</div>';
     }
     return '<div style="padding:8px 0;border-bottom:1px solid var(--bordo)"><div style="font-size:12px">' + scEsc((p.cliente?.nome || '') + ' ' + (p.cliente?.cognome || '')) + '</div>' + righe + '</div>';
@@ -3205,7 +3241,7 @@ async function salvaAssegnazione() {
       const p = prenotazioniSpettacolo.find(x => x.id === assegnandoPrenotazioneId);
       const sp = spettacoli.find(s => s.id === mappaSpettacoloId);
       const d = sp?.data_ora?.toDate();
-      const postiStr = (p?.biglietti || []).map(b => 'Fila ' + b.fila + ' Posto ' + b.posto).join(', ');
+      const postiStr = (p?.biglietti || []).map(postoEsteso).join(', ');
       try {
         for (let _i = 0; _i < _bigl.length; _i++) {
           const _b = _bigl[_i];
