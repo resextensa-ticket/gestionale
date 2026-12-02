@@ -1007,8 +1007,8 @@
       <span class="icon">▣</span> Scanner QR
     </a>
     <div class="nav-section">Sito pubblico</div>
-    <a class="nav-item" href="#" onclick="apriLanding(event)" target="_blank" rel="noopener" id="nav-landing" title="Apre la landing page in una nuova scheda">
-      <span class="icon">↗</span> Vai alla landing page
+    <a class="nav-item" href="#" onclick="apriLanding(event)" target="_blank" rel="noopener" id="nav-landing" title="Apre la biglietteria pubblica in una nuova scheda">
+      <span class="icon">↗</span> Vai alla biglietteria
     </a>
   </nav>
   <div class="sidebar-footer">
@@ -1701,9 +1701,9 @@ const viewActions = {
 
 function apriLanding(ev) {
   ev.preventDefault();
-  // radice del sito = percorso corrente senza la parte /admin[/index.html]
+  // radice del sito = percorso corrente senza /admin[/index.html]; poi la biglietteria pubblica
   const base = location.pathname.replace(/\/admin(\/index\.html)?\/?$/, '/');
-  window.open(location.origin + base, '_blank', 'noopener');
+  window.open(location.origin + base + 'biglietteria.html', '_blank', 'noopener');
 }
 
 function showView(name) {
