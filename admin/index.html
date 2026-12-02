@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.14</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.15</div>
     </div>
   </div>
 
@@ -1804,8 +1804,10 @@ function updateDashboard() {
     prossimiEl.innerHTML = prossimi.map(s => {
       const d = s.data_ora.toDate();
       const teatro = teatri.find(t => t.id === s.teatro_id);
-      const prenotSp = prenotazioni.filter(p => p.spettacolo_id === s.id && p.stato !== 'annullata').length;
-      const capienza = teatro ? (teatro.settori || []).reduce((acc, st) => acc + (st.file || []).reduce((a2, f) => a2 + (f.posti || []).length, 0), 0) : 0;
+      const _attive = prenotazioni.filter(p => p.spettacolo_id === s.id && p.stato !== 'annullata');
+      const _senzaPosti = s.assegnazione_posti === 'nessuna';
+      const prenotSp = _senzaPosti ? _attive.reduce((a, p) => a + (p.biglietti || []).length, 0) : _attive.length;
+      const capienza = _senzaPosti ? (parseInt(s.capienza, 10) || 0) : (teatro ? (teatro.settori || []).reduce((acc, st) => acc + (st.file || []).reduce((a2, f) => a2 + (f.posti || []).length, 0), 0) : 0);
       const perc = capienza > 0 ? Math.round(prenotSp / capienza * 100) : 0;
       return `
         <div class="spettacolo-item">
@@ -2151,8 +2153,10 @@ function renderSpettacoli() {
   tbody.innerHTML = spettacoli.map(s => {
     const teatro = teatri.find(t => t.id === s.teatro_id);
     const data = s.data_ora ? s.data_ora.toDate() : null;
-    const prenotSp = prenotazioni.filter(p => p.spettacolo_id === s.id && p.stato !== 'annullata').length;
-    const capienza = teatro ? teatro.capienza_totale || 0 : 0;
+    const _attive = prenotazioni.filter(p => p.spettacolo_id === s.id && p.stato !== 'annullata');
+    const _senzaPosti = s.assegnazione_posti === 'nessuna';
+    const prenotSp = _senzaPosti ? _attive.reduce((a, p) => a + (p.biglietti || []).length, 0) : _attive.length;
+    const capienza = _senzaPosti ? (parseInt(s.capienza, 10) || 0) : (teatro ? teatro.capienza_totale || 0 : 0);
     const perc = capienza > 0 ? Math.round(prenotSp / capienza * 100) : 0;
     return `
       <tr>
