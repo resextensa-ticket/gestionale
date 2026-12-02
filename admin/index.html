@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.15</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.16</div>
     </div>
   </div>
 
@@ -1335,6 +1335,11 @@
         <label>Indirizzo</label>
         <input type="text" id="t-indirizzo" placeholder="Via, numero civico">
       </div>
+      <div class="form-group">
+        <label>Capienza (per teatri senza pianta dei posti)</label>
+        <input type="number" id="t-capienza" min="1" step="1" placeholder="es. 120">
+        <div class="form-hint">Se il teatro non ha una pianta, indica qui quanti ingressi si possono prenotare. Con la pianta (settori e file qui sotto) la capienza si calcola da sola. Ogni spettacolo può comunque indicarne una diversa.</div>
+      </div>
       <div class="divider"></div>
       <div style="font-family: 'Cormorant Garamond', serif; font-size: 17px; margin-bottom: 16px; letter-spacing: 0.04em;">
         Configurazione posti
@@ -1381,7 +1386,7 @@
       <div class="form-row">
         <div class="form-group">
           <label>Teatro *</label>
-          <select id="s-teatro" onchange="aggiornaPrezzSettori()">
+          <select id="s-teatro" onchange="aggiornaPrezzSettori(); toggleTipologia()">
             <option value="">Seleziona teatro...</option>
           </select>
         </div>
@@ -1807,7 +1812,7 @@ function updateDashboard() {
       const _attive = prenotazioni.filter(p => p.spettacolo_id === s.id && p.stato !== 'annullata');
       const _senzaPosti = s.assegnazione_posti === 'nessuna';
       const prenotSp = _senzaPosti ? _attive.reduce((a, p) => a + (p.biglietti || []).length, 0) : _attive.length;
-      const capienza = _senzaPosti ? (parseInt(s.capienza, 10) || 0) : (teatro ? (teatro.settori || []).reduce((acc, st) => acc + (st.file || []).reduce((a2, f) => a2 + (f.posti || []).length, 0), 0) : 0);
+      const capienza = _senzaPosti ? (parseInt(s.capienza, 10) || parseInt(teatro?.capienza, 10) || 0) : (teatro ? (teatro.settori || []).reduce((acc, st) => acc + (st.file || []).reduce((a2, f) => a2 + (f.posti || []).length, 0), 0) : 0);
       const perc = capienza > 0 ? Math.round(prenotSp / capienza * 100) : 0;
       return `
         <div class="spettacolo-item">
@@ -1921,12 +1926,14 @@ function openModalTeatro(id = null) {
       document.getElementById('t-nome').value = t.nome || '';
       document.getElementById('t-citta').value = t.citta || '';
       document.getElementById('t-indirizzo').value = t.indirizzo || '';
+      document.getElementById('t-capienza').value = t.capienza || '';
       (t.settori || []).forEach(s => addSettore(s));
     }
   } else {
     document.getElementById('t-nome').value = '';
     document.getElementById('t-citta').value = '';
     document.getElementById('t-indirizzo').value = '';
+    document.getElementById('t-capienza').value = '';
     addSettore();
   }
   openModal('modal-teatro');
@@ -2025,8 +2032,10 @@ async function salvaTeatro() {
     citta,
     indirizzo: document.getElementById('t-indirizzo').value.trim(),
     settori,
-    capienza_totale: settori.reduce((acc, s) => acc + s.file.reduce((a2, f) => a2 + f.posti.length, 0), 0)
+    capienza: parseInt(document.getElementById('t-capienza').value, 10) || 0
   };
+  const _postiPianta = settori.reduce((acc, s) => acc + s.file.reduce((a2, f) => a2 + f.posti.length, 0), 0);
+  data.capienza_totale = _postiPianta || data.capienza;
 
   try {
     if (editingTeatroId) {
@@ -2156,7 +2165,7 @@ function renderSpettacoli() {
     const _attive = prenotazioni.filter(p => p.spettacolo_id === s.id && p.stato !== 'annullata');
     const _senzaPosti = s.assegnazione_posti === 'nessuna';
     const prenotSp = _senzaPosti ? _attive.reduce((a, p) => a + (p.biglietti || []).length, 0) : _attive.length;
-    const capienza = _senzaPosti ? (parseInt(s.capienza, 10) || 0) : (teatro ? teatro.capienza_totale || 0 : 0);
+    const capienza = _senzaPosti ? (parseInt(s.capienza, 10) || parseInt(teatro?.capienza, 10) || 0) : (teatro ? teatro.capienza_totale || 0 : 0);
     const perc = capienza > 0 ? Math.round(prenotSp / capienza * 100) : 0;
     return `
       <tr>
@@ -2322,13 +2331,19 @@ function toggleTipologia() {
   // Senza assegnazione dei posti: solo per eventi gratuiti (con prenotazione)
   const sel = document.getElementById('s-assegnazione');
   const gruppo = document.getElementById('s-assegnazione-group');
-  gruppo.style.display = tip === 'prenotazione' ? 'block' : 'none';
+  gruppo.style.display = 'block';
+  sel.disabled = tip !== 'prenotazione';
   if (tip !== 'prenotazione') sel.value = 'scelta';
   const senza = tip === 'prenotazione' && sel.value === 'nessuna';
+  const _tt2 = teatri.find(t => t.id === document.getElementById('s-teatro').value);
+  const _capT = _tt2 ? (parseInt(_tt2.capienza, 10) || 0) : 0;
   document.getElementById('s-capienza-group').style.display = senza ? 'block' : 'none';
-  document.getElementById('s-assegnazione-hint').textContent = senza
-    ? 'Il pubblico indica solo quante persone vengono; ogni persona riceve un biglietto con QR. Le prenotazioni si chiudono al raggiungimento della capienza.'
-    : '';
+  document.getElementById('s-capienza').placeholder = _capT ? 'vuoto = capienza del teatro (' + _capT + ')' : 'es. 80';
+  document.getElementById('s-assegnazione-hint').textContent = tip !== 'prenotazione'
+    ? 'Per scegliere "posto non assegnato" imposta prima la tipologia su "Con prenotazione (gratuito)".'
+    : senza
+      ? 'Il pubblico indica solo quante persone vengono; ogni persona riceve un biglietto con QR. Le prenotazioni si chiudono al raggiungimento della capienza.'
+      : '';
   if (tip === 'pagamento') aggiornaPrezzSettori();
 }
 
@@ -2360,7 +2375,7 @@ async function salvaSpettacolo() {
   const teatro = teatri.find(t => t.id === teatroId);
   const assegnazione = tipologia === 'prenotazione' ? document.getElementById('s-assegnazione').value : 'scelta';
   const capienza = parseInt(document.getElementById('s-capienza').value, 10) || 0;
-  if (assegnazione === 'nessuna' && capienza < 1) { toast('Indica la capienza massima', 'error'); return; }
+  if (assegnazione === 'nessuna' && capienza < 1 && !(parseInt(teatro?.capienza, 10) > 0)) { toast('Indica la capienza (nello spettacolo o nel teatro)', 'error'); return; }
   let prezzi = [];
   if (tipologia !== 'pagamento') {
     prezzi = [{ settore_id: 'tutti', nome: tipologia === 'libero' ? 'Ingresso libero' : 'Con prenotazione', importo: 0 }];
@@ -2386,7 +2401,7 @@ async function salvaSpettacolo() {
     prenotazione_obbligatoria: tipologia !== 'libero',
     assegnazione_posti: assegnazione,
   };
-  if (assegnazione === 'nessuna') data.capienza = capienza;
+  if (assegnazione === 'nessuna' && capienza > 0) data.capienza = capienza;
   else if (editingSpettacoloId) data.capienza = firebase.firestore.FieldValue.delete();
   if (locandinaCorrente) data.locandina = locandinaCorrente;
   else if (editingSpettacoloId && locandinaRimossa) data.locandina = firebase.firestore.FieldValue.delete();
