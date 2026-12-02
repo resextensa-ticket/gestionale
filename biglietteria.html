@@ -32,7 +32,16 @@ body { font-family: "DM Mono", monospace; background: var(--sfondo); color: var(
 .header-right { display: flex; align-items: center; gap: 22px; }
 .header-staff { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accento); text-decoration: none; border: 1px solid rgba(245,196,0,0.5); padding: 7px 12px; transition: all .15s; }
 .header-staff:hover { background: var(--accento); color: var(--nero); }
-@media (max-width: 600px) { .header { padding: 14px 16px; } .header-link { display: none; } .header-brand { font-size: 16px; } }
+@media (max-width: 600px) {
+  .header { padding: 12px 16px; gap: 10px; }
+  .header-logo img { height: 34px; }
+  .header-brand, .header-link { display: none; }
+  .header-right { margin-left: auto; }
+  .header-staff { padding: 7px 10px; font-size: 8px; }
+  .steps-bar { padding: 0 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .step-item { padding: 12px 14px 12px 0; white-space: nowrap; flex-shrink: 0; }
+  .main { padding-left: 16px; padding-right: 16px; }
+}
 .header-title { font-size: 9px; letter-spacing: 0.25em; text-transform: uppercase; color: rgba(255,255,255,0.4); }
 
 .steps-bar { background: white; border-bottom: 1px solid var(--bordo); padding: 0 40px; display: flex; gap: 0; }
@@ -82,6 +91,10 @@ body { font-family: "DM Mono", monospace; background: var(--sfondo); color: var(
 
 .stage-label { text-align: center; font-size: 9px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--testo-light); padding: 12px; border: 1px solid var(--bordo); margin-bottom: 28px; background: rgba(245,196,0,0.05); }
 .mappa-container { overflow-x: auto; overflow-y: auto; padding-bottom: 16px; }
+.mappa-zoom-bar { display: none; justify-content: flex-end; gap: 6px; margin-bottom: 10px; }
+.mappa-zoom-bar button { font-family: "DM Mono", monospace; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; background: white; border: 1px solid var(--bordo); color: var(--testo); padding: 9px 14px; cursor: pointer; min-height: 38px; }
+.mappa-zoom-bar button:active { background: var(--accento); }
+#mappa-posti { transform-origin: top left; }
 .settore-label { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--testo-light); margin-bottom: 12px; margin-top: 20px; }
 .seat-row { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; justify-content: center; }
 .seat-row-label { font-size: 9px; letter-spacing: 0.08em; color: var(--testo-light); width: 18px; text-align: right; flex-shrink: 0; margin-right: 4px; }
@@ -222,7 +235,12 @@ input:focus { border-color: var(--nero); }
       <span class="timer-count" id="timer-count">10:00</span>
     </div>
     <div class="mappa-container">
-      <div id="mappa-posti"></div>
+      <div class="mappa-zoom-bar" id="mappa-zoom-bar">
+        <button type="button" onclick="mappaZoom(-1)" aria-label="Riduci">−</button>
+        <button type="button" onclick="mappaZoom(0)">Adatta allo schermo</button>
+        <button type="button" onclick="mappaZoom(1)" aria-label="Ingrandisci">+</button>
+      </div>
+      <div id="mappa-zoom-wrap"><div id="mappa-posti"></div></div>
       <div class="seat-legend" style="flex-wrap:wrap;gap:14px;margin-top:16px">
         <div class="legend-item" style="gap:6px;font-size:10px"><svg width="18" height="22" viewBox="0 0 34 40"><rect x="3" y="0" width="28" height="12" rx="4" fill="#E0DDD8"/><rect x="1" y="10" width="32" height="24" rx="5" fill="#F0EDE8"/><rect x="0" y="10" width="5" height="18" rx="2.5" fill="#D8D4CF"/><rect x="29" y="10" width="5" height="18" rx="2.5" fill="#D8D4CF"/></svg>Disponibile</div>
         <div class="legend-item" style="gap:6px;font-size:10px"><svg width="18" height="22" viewBox="0 0 34 40"><rect x="3" y="0" width="28" height="12" rx="4" fill="#1a1a1a"/><rect x="1" y="10" width="32" height="24" rx="5" fill="#0A0A0A"/><rect x="0" y="10" width="5" height="18" rx="2.5" fill="#1a1a1a"/><rect x="29" y="10" width="5" height="18" rx="2.5" fill="#1a1a1a"/></svg>Selezionato</div>
@@ -508,6 +526,7 @@ async function openMappa(spettacolo) {
     document.getElementById('mappa-meta').textContent = currentTeatro.nome + ' — ' + d.toLocaleDateString('it',{weekday:'long',day:'numeric',month:'long'}) + ' ore ' + d.toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'});
     renderMappa();
     goToStep(2);
+    mappaScale = null; applyMappaScale(); requestAnimationFrame(applyMappaScale);
   } catch(e) { toast('Errore: ' + e.message, 'error'); }
   hideLoading();
 }
@@ -576,6 +595,37 @@ function renderMappa() {
   palco.textContent = '● PALCOSCENICO ●';
   container.appendChild(palco);
 }
+
+// ── Zoom mappa: all'apertura la platea è adattata alla larghezza dello schermo ──
+let mappaScale = null;      // null = adatta allo schermo
+let mappaCurScale = 1;
+function applyMappaScale() {
+  const el = document.getElementById('mappa-posti');
+  const wrap = document.getElementById('mappa-zoom-wrap');
+  if (!el || !wrap) return;
+  const cont = wrap.parentElement;
+  const cw = cont.clientWidth;
+  if (!cw) return; // vista non visibile
+  el.style.transform = 'none';
+  el.style.width = 'max-content';
+  const W = el.scrollWidth, H = el.scrollHeight;
+  const fit = Math.min(1, (cw - 4) / W);
+  let sc = mappaScale == null ? fit : Math.max(fit, Math.min(1.6, mappaScale));
+  mappaCurScale = sc;
+  el.style.width = W + 'px';
+  el.style.transform = 'scale(' + sc + ')';
+  wrap.style.width = (W * sc) + 'px';
+  wrap.style.height = (H * sc) + 'px';
+  wrap.style.margin = (W * sc < cw) ? '0 auto' : '0';
+  const bar = document.getElementById('mappa-zoom-bar');
+  if (bar) bar.style.display = (fit < 1) ? 'flex' : 'none';
+}
+function mappaZoom(dir) {
+  mappaScale = dir === 0 ? null : mappaCurScale * (dir > 0 ? 1.3 : 1 / 1.3);
+  applyMappaScale();
+}
+window.addEventListener('resize', () => { if (mappaScale == null) applyMappaScale(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { if (mappaScale == null) applyMappaScale(); }, 250));
 
 function togglePosto(div, key, settoreId, fila, numero) {
   const idx = postiSelezionati.findIndex(p => p.key === key);
