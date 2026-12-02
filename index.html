@@ -1007,7 +1007,7 @@
       <span class="icon">▣</span> Scanner QR
     </a>
     <div class="nav-section">Sito pubblico</div>
-    <a class="nav-item" href="../" target="_blank" rel="noopener" id="nav-landing" title="Apre la landing page in una nuova scheda">
+    <a class="nav-item" href="#" onclick="apriLanding(event)" target="_blank" rel="noopener" id="nav-landing" title="Apre la landing page in una nuova scheda">
       <span class="icon">↗</span> Vai alla landing page
     </a>
   </nav>
@@ -1698,6 +1698,13 @@ const viewActions = {
   spettacoli: () => `<button class="btn btn-primary" onclick="openModalSpettacolo()">+ Nuovo spettacolo</button>`,
   utenti: () => `<button class="btn btn-primary" onclick="openModalUtente()">+ Nuovo utente</button>`,
 };
+
+function apriLanding(ev) {
+  ev.preventDefault();
+  // radice del sito = percorso corrente senza la parte /admin[/index.html]
+  const base = location.pathname.replace(/\/admin(\/index\.html)?\/?$/, '/');
+  window.open(location.origin + base, '_blank', 'noopener');
+}
 
 function showView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
