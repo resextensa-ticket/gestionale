@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.16</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.17</div>
     </div>
   </div>
 
@@ -1411,23 +1411,27 @@
       <div class="form-group">
         <label>Tipologia di ingresso</label>
         <select id="s-tipologia" onchange="toggleTipologia()">
-          <option value="libero">Ingresso libero (senza prenotazione)</option>
-          <option value="pagamento">A pagamento</option>
-          <option value="prenotazione">Con prenotazione (gratuito)</option>
+          <optgroup label="Con prenotazione sul sito">
+            <option value="prenotazione_nessuna">Ingresso con prenotazione</option>
+            <option value="prenotazione_scelta">Ingresso con prenotazione e assegnazione del posto</option>
+            <option value="pagamento">Ingresso a pagamento online, con assegnazione del posto</option>
+          </optgroup>
+          <optgroup label="Senza prenotazione sul sito">
+            <option value="libero">Ingresso libero</option>
+            <option value="pagamento_loco">Ingresso a pagamento on site (in loco)</option>
+          </optgroup>
         </select>
         <div class="form-hint" id="s-tipologia-hint"></div>
-      </div>
-      <div class="form-group" id="s-assegnazione-group">
-        <label>Assegnazione dei posti</label>
-        <select id="s-assegnazione" onchange="toggleTipologia()">
-          <option value="scelta">Il pubblico sceglie il posto sulla pianta</option>
-          <option value="nessuna">Solo prenotazione, posto non assegnato</option>
-        </select>
-        <div class="form-hint" id="s-assegnazione-hint"></div>
       </div>
       <div class="form-group" id="s-capienza-group" style="display:none">
         <label>Capienza massima (numero di ingressi prenotabili)</label>
         <input type="number" id="s-capienza" min="1" step="1" placeholder="es. 80">
+        <div class="form-hint">Se lasci vuoto si usa la capienza indicata nel teatro.</div>
+      </div>
+      <div class="form-group" id="s-info-group" style="display:none">
+        <label>Informazioni sull'ingresso (facoltativo)</label>
+        <input type="text" id="s-info-ingresso" maxlength="120" placeholder="es. Biglietto € 10, acquistabile in cassa">
+        <div class="form-hint">Compare sulla scheda dello spettacolo nel sito pubblico.</div>
       </div>
       <div id="s-prezzi-section" style="display:none">
         <div style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:var(--testo-light);margin-bottom:10px">Prezzi per settore</div>
@@ -2175,7 +2179,8 @@ function renderSpettacoli() {
         <td>${(() => {
           const t = tipologiaSpettacolo(s);
           if (t === 'libero') return '<span class="badge badge-gratuito">Ingresso libero</span>';
-          if (t === 'prenotazione') return '<span class="badge badge-gratuito">Con prenotazione</span>';
+          if (t === 'pagamento_loco') return '<span class="badge badge-gratuito">Pagamento in loco</span>';
+          if (t === 'prenotazione') return '<span class="badge badge-gratuito">' + (tipologiaFormValue(s) === 'prenotazione_nessuna' ? 'Prenotazione' : 'Prenotazione + posto') + '</span>';
           const imp = (s.prezzi || []).map(p => p.importo);
           if (!imp.length) return '<span class="badge badge-pubblicato">€ —</span>';
           return '<span class="badge badge-pubblicato">€ ' + Math.min(...imp).toFixed(2) + (imp.length > 1 ? ' — ' + Math.max(...imp).toFixed(2) : '') + '</span>';
@@ -2219,11 +2224,9 @@ function openModalSpettacolo(id = null) {
       }
       document.getElementById('s-durata').value = s.durata_minuti || '';
       document.getElementById('s-stato').value = s.stato || 'bozza';
-      document.getElementById('s-tipologia').value = tipologiaSpettacolo(s);
-      const _tt = teatri.find(t => t.id === s.teatro_id);
-      const _senzaMappa = !((_tt?.settori || []).some(st => (st.file || []).length));
-      document.getElementById('s-assegnazione').value = s.assegnazione_posti || (_senzaMappa ? 'nessuna' : 'scelta');
+      document.getElementById('s-tipologia').value = tipologiaFormValue(s);
       document.getElementById('s-capienza').value = s.capienza || '';
+      document.getElementById('s-info-ingresso').value = s.info_ingresso || '';
       toggleTipologia();
       locandinaCorrente = s.locandina || null;
     }
@@ -2234,9 +2237,9 @@ function openModalSpettacolo(id = null) {
     document.getElementById('s-data').value = '';
     document.getElementById('s-durata').value = '';
     document.getElementById('s-stato').value = 'bozza';
-    document.getElementById('s-tipologia').value = 'pagamento';
-    document.getElementById('s-assegnazione').value = 'scelta';
+    document.getElementById('s-tipologia').value = 'prenotazione_scelta';
     document.getElementById('s-capienza').value = '';
+    document.getElementById('s-info-ingresso').value = '';
     toggleTipologia();
     locandinaCorrente = null;
   }
@@ -2320,31 +2323,32 @@ function rimuoviLocandina() {
 }
 
 function toggleTipologia() {
-  const tip = document.getElementById('s-tipologia').value;
-  document.getElementById('s-prezzi-section').style.display = tip === 'pagamento' ? 'block' : 'none';
-  const hint = {
-    libero: 'Sul sito compare "Ingresso libero": nessuna prenotazione e nessuna scelta del posto.',
-    pagamento: 'Sul sito il pubblico sceglie i posti e paga online.',
-    prenotazione: 'Sul sito compare "PRENOTA ORA": prenotazione gratuita, senza pagamento (con posto scelto o non assegnato, vedi sotto).'
-  }[tip];
-  document.getElementById('s-tipologia-hint').textContent = hint;
-  // Senza assegnazione dei posti: solo per eventi gratuiti (con prenotazione)
-  const sel = document.getElementById('s-assegnazione');
-  const gruppo = document.getElementById('s-assegnazione-group');
-  gruppo.style.display = 'block';
-  sel.disabled = tip !== 'prenotazione';
-  if (tip !== 'prenotazione') sel.value = 'scelta';
-  const senza = tip === 'prenotazione' && sel.value === 'nessuna';
-  const _tt2 = teatri.find(t => t.id === document.getElementById('s-teatro').value);
-  const _capT = _tt2 ? (parseInt(_tt2.capienza, 10) || 0) : 0;
-  document.getElementById('s-capienza-group').style.display = senza ? 'block' : 'none';
+  const v = document.getElementById('s-tipologia').value;
+  document.getElementById('s-prezzi-section').style.display = v === 'pagamento' ? 'block' : 'none';
+  const _tt = teatri.find(t => t.id === document.getElementById('s-teatro').value);
+  const _capT = _tt ? (parseInt(_tt.capienza, 10) || 0) : 0;
+  document.getElementById('s-capienza-group').style.display = v === 'prenotazione_nessuna' ? 'block' : 'none';
   document.getElementById('s-capienza').placeholder = _capT ? 'vuoto = capienza del teatro (' + _capT + ')' : 'es. 80';
-  document.getElementById('s-assegnazione-hint').textContent = tip !== 'prenotazione'
-    ? 'Per scegliere "posto non assegnato" imposta prima la tipologia su "Con prenotazione (gratuito)".'
-    : senza
-      ? 'Il pubblico indica solo quante persone vengono; ogni persona riceve un biglietto con QR. Le prenotazioni si chiudono al raggiungimento della capienza.'
-      : '';
-  if (tip === 'pagamento') aggiornaPrezzSettori();
+  document.getElementById('s-info-group').style.display = (v === 'libero' || v === 'pagamento_loco') ? 'block' : 'none';
+  const hint = {
+    prenotazione_nessuna: 'Sul sito compare "PRENOTA ORA": il pubblico indica quante persone vengono (posto non assegnato), con contatore dei posti disponibili. Un biglietto con QR per persona.',
+    prenotazione_scelta: 'Sul sito compare "PRENOTA ORA": il pubblico sceglie il posto sulla pianta, senza pagamento. Il teatro deve avere la pianta.',
+    pagamento: 'Sul sito il pubblico sceglie i posti e paga online.',
+    libero: 'Sul sito compare "Ingresso libero": nessuna prenotazione e nessuna scelta del posto.',
+    pagamento_loco: 'Sul sito compare "Ingresso a pagamento in loco": nessuna prenotazione online, il biglietto si acquista all\'ingresso.'
+  }[v];
+  document.getElementById('s-tipologia-hint').textContent = hint;
+  if (v === 'pagamento') aggiornaPrezzSettori();
+}
+
+// valore del menu a partire dai dati dello spettacolo
+function tipologiaFormValue(s) {
+  const t = tipologiaSpettacolo(s);
+  if (t !== 'prenotazione') return t;
+  const tt = teatri.find(x => x.id === s.teatro_id);
+  const senzaMappa = !((tt?.settori || []).some(st => (st.file || []).length));
+  const nessuna = s.assegnazione_posti ? s.assegnazione_posti === 'nessuna' : senzaMappa;
+  return nessuna ? 'prenotazione_nessuna' : 'prenotazione_scelta';
 }
 
 function aggiornaPrezzSettori() {
@@ -2371,14 +2375,16 @@ async function salvaSpettacolo() {
   const teatroId = document.getElementById('s-teatro').value;
   const dataVal = document.getElementById('s-data').value;
   if (!titolo || !teatroId || !dataVal) { toast('Compila i campi obbligatori', 'error'); return; }
-  const tipologia = document.getElementById('s-tipologia').value;
+  const vForm = document.getElementById('s-tipologia').value;
+  const tipologia = vForm.startsWith('prenotazione') ? 'prenotazione' : vForm;
   const teatro = teatri.find(t => t.id === teatroId);
-  const assegnazione = tipologia === 'prenotazione' ? document.getElementById('s-assegnazione').value : 'scelta';
+  const assegnazione = vForm === 'prenotazione_nessuna' ? 'nessuna' : 'scelta';
   const capienza = parseInt(document.getElementById('s-capienza').value, 10) || 0;
   if (assegnazione === 'nessuna' && capienza < 1 && !(parseInt(teatro?.capienza, 10) > 0)) { toast('Indica la capienza (nello spettacolo o nel teatro)', 'error'); return; }
+  if (vForm === 'prenotazione_scelta' && !((teatro?.settori || []).some(st => (st.file || []).length))) { toast('Questo teatro non ha la pianta dei posti: scegli "Ingresso con prenotazione" (senza assegnazione del posto)', 'error'); return; }
   let prezzi = [];
   if (tipologia !== 'pagamento') {
-    prezzi = [{ settore_id: 'tutti', nome: tipologia === 'libero' ? 'Ingresso libero' : 'Con prenotazione', importo: 0 }];
+    prezzi = [{ settore_id: 'tutti', nome: tipologia === 'libero' ? 'Ingresso libero' : tipologia === 'pagamento_loco' ? 'Pagamento in loco' : 'Con prenotazione', importo: 0 }];
   } else {
     prezzi = (teatro?.settori || []).map(s => {
       const val = parseFloat(document.getElementById('prezzo-' + s.id)?.value) || 0;
@@ -2398,10 +2404,13 @@ async function salvaSpettacolo() {
     stato: document.getElementById('s-stato').value,
     prezzi,
     tipologia,
-    prenotazione_obbligatoria: tipologia !== 'libero',
+    prenotazione_obbligatoria: tipologia === 'prenotazione' || tipologia === 'pagamento',
     assegnazione_posti: assegnazione,
   };
-  if (assegnazione === 'nessuna' && capienza > 0) data.capienza = capienza;
+  const infoIng = (tipologia === 'libero' || tipologia === 'pagamento_loco') ? document.getElementById('s-info-ingresso').value.trim() : '';
+  if (infoIng) data.info_ingresso = infoIng;
+  else if (editingSpettacoloId) data.info_ingresso = firebase.firestore.FieldValue.delete();
+  if (assegnazione === 'nessuna' && capienza > 0 && tipologia === 'prenotazione') data.capienza = capienza;
   else if (editingSpettacoloId) data.capienza = firebase.firestore.FieldValue.delete();
   if (locandinaCorrente) data.locandina = locandinaCorrente;
   else if (editingSpettacoloId && locandinaRimossa) data.locandina = firebase.firestore.FieldValue.delete();
