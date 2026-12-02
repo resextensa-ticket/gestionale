@@ -46,6 +46,8 @@ body { font-family: "DM Mono", monospace; background: var(--sfondo); color: var(
 .spettacoli-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
 .spettacolo-card { background: white; border: 1px solid var(--bordo); cursor: pointer; transition: all 0.2s; overflow: hidden; }
 .spettacolo-card:hover { border-color: var(--accento); transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.08); }
+.spettacolo-card.libero { cursor: default; }
+.spettacolo-card.libero:hover { border-color: var(--bordo); transform: none; box-shadow: none; }
 .card-top { background: var(--nero); padding: 28px 24px 20px; }
 .card-data { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
 .card-giorno { font-family: "Cormorant Garamond", serif; font-size: 48px; font-weight: 300; color: white; line-height: 1; }
@@ -414,6 +416,14 @@ async function init() {
   hideLoading();
 }
 
+function tipologiaSpettacolo(s) {
+  // 'libero' = ingresso libero senza prenotazione; 'prenotazione' = gratuito con posto prenotato; 'pagamento' = a pagamento
+  if (s && s.tipologia) return s.tipologia;
+  const gratis = !s || !s.prezzi || s.prezzi.length === 0 || s.prezzi.every(p => !p.importo);
+  if (!gratis) return 'pagamento';
+  return (s && s.prenotazione_obbligatoria === false) ? 'libero' : 'prenotazione';
+}
+
 function renderSpettacoli() {
   const grid = document.getElementById('spettacoli-grid');
   if (!spettacoli.length) {
@@ -423,8 +433,15 @@ function renderSpettacoli() {
   grid.innerHTML = spettacoli.map(s => {
     const teatro = teatri.find(t => t.id === s.teatro_id);
     const d = s.data_ora.toDate();
-    const isGratuito = !s.prezzi || s.prezzi[0]?.importo === 0;
-    return `<div class="spettacolo-card" onclick="openMappa(spettacoli.find(x=>x.id==='${s.id}'))">
+    const tip = tipologiaSpettacolo(s);
+    const ctaStyle = 'width:100%;justify-content:center;margin-top:14px';
+    const cta = tip === 'libero'
+      ? '<div style="margin-top:14px;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.7">Nessuna prenotazione necessaria</div>'
+      : tip === 'prenotazione'
+        ? '<button class="btn btn-primary" style="' + ctaStyle + '">PRENOTA ORA</button>'
+        : '<button class="btn btn-primary" style="' + ctaStyle + '">ACQUISTA BIGLIETTI</button>';
+    const clic = tip === 'libero' ? '' : ` onclick="openMappa(spettacoli.find(x=>x.id==='${s.id}'))"`;
+    return `<div class="spettacolo-card${tip === 'libero' ? ' libero' : ''}"${clic}>
       <div class="card-top">
         <div class="card-data">
           <div class="card-giorno">${d.getDate()}</div>
@@ -439,9 +456,10 @@ function renderSpettacoli() {
         <div class="card-teatro">${teatro ? teatro.nome + ' — ' + teatro.citta : '—'}</div>
         ${s.descrizione ? `<div class="card-desc">${s.descrizione.slice(0,100)}${s.descrizione.length>100?'...':''}</div>` : ''}
         <div class="card-footer">
-          <span class="card-badge">${isGratuito ? 'Ingresso gratuito' : 'A pagamento'}</span>
+          <span class="card-badge">${tip === 'libero' ? 'Ingresso libero' : tip === 'prenotazione' ? 'Con prenotazione' : 'A pagamento'}</span>
           <span class="card-posti">${teatro ? teatro.capienza_totale + ' posti' : ''}</span>
         </div>
+        ${cta}
         <div class="occupazione-bar"><div class="occupazione-fill" style="width:0%"></div></div>
       </div>
     </div>`;
@@ -450,6 +468,7 @@ function renderSpettacoli() {
 
 async function openMappa(spettacolo) {
   if (!spettacolo) return;
+  if (tipologiaSpettacolo(spettacolo) === 'libero') return; // ingresso libero: nessuna prenotazione
   currentSpettacolo = spettacolo;
   postiSelezionati = [];
   updateSelezione();
