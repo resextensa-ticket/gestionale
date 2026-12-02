@@ -482,8 +482,10 @@ function renderSpettacoli() {
       : tip === 'prenotazione'
         ? '<button class="btn btn-primary" style="' + ctaStyle + '">PRENOTA ORA</button>'
         : '<button class="btn btn-primary" style="' + ctaStyle + '">ACQUISTA BIGLIETTI</button>';
+    const senza = tip !== 'libero' && tip !== 'pagamento' && spettacoloSenzaPosti(s, teatro);
+    const capSp = parseInt(s.capienza || (teatro && teatro.capienza) || 0, 10);
     const clic = tip === 'libero' ? '' : ` onclick="openMappa(spettacoli.find(x=>x.id==='${s.id}'))"`;
-    return `<div class="spettacolo-card${tip === 'libero' ? ' libero' : ''}"${clic}>
+    return `<div class="spettacolo-card${tip === 'libero' ? ' libero' : ''}" id="card-${s.id}"${clic}>
       <div class="card-top">
         <div class="card-data">
           <div class="card-giorno">${d.getDate()}</div>
@@ -500,13 +502,45 @@ function renderSpettacoli() {
         ${s.descrizione ? `<div class="card-desc">${s.descrizione.slice(0,100)}${s.descrizione.length>100?'...':''}</div>` : ''}
         <div class="card-footer">
           <span class="card-badge">${tip === 'libero' ? 'Ingresso libero' : tip === 'prenotazione' ? 'Con prenotazione' : 'A pagamento'}</span>
-          <span class="card-posti">${teatro ? teatro.capienza_totale + ' posti' : ''}</span>
+          <span class="card-posti" id="disp-${s.id}">${senza ? (capSp ? 'Posti disponibili: … / ' + capSp : '') : (teatro && teatro.capienza_totale ? teatro.capienza_totale + ' posti' : '')}</span>
         </div>
         ${cta}
-        <div class="occupazione-bar"><div class="occupazione-fill" style="width:0%"></div></div>
+        <div class="occupazione-bar"><div class="occupazione-fill" id="fill-${s.id}" style="width:0%"></div></div>
       </div>
     </div>`;
   }).join('');
+  // Contatore dei posti disponibili per gli spettacoli con sola prenotazione (posti non assegnati)
+  spettacoli.forEach(s => {
+    const teatro = teatri.find(t => t.id === s.teatro_id);
+    const tip = tipologiaSpettacolo(s);
+    if (tip === 'libero' || tip === 'pagamento' || !spettacoloSenzaPosti(s, teatro)) return;
+    const cap = parseInt(s.capienza || (teatro && teatro.capienza) || 0, 10);
+    if (!cap) return;
+    caricaDisponibilita(s, cap);
+  });
+}
+
+async function caricaDisponibilita(s, cap) {
+  try {
+    const snap = await db.collection('prenotazioni')
+      .where('spettacolo_id', '==', s.id)
+      .where('stato', 'in', ['prenotata', 'confermata', 'utilizzata', 'riservata', 'assegnata'])
+      .get();
+    const ora = new Date();
+    let occ = 0;
+    snap.docs.forEach(d => {
+      const p = d.data();
+      if (p.stato === 'prenotata' && p.pagamento?.stato === 'in_attesa' && p.scade_il && p.scade_il.toDate() < ora) return;
+      occ += (p.biglietti || []).length;
+    });
+    const disp = Math.max(0, cap - occ);
+    const el = document.getElementById('disp-' + s.id);
+    const fill = document.getElementById('fill-' + s.id);
+    const card = document.getElementById('card-' + s.id);
+    if (el) el.innerHTML = disp > 0 ? 'Posti disponibili: <b>' + disp + '</b> / ' + cap : '<b>ESAURITO</b>';
+    if (fill) fill.style.width = Math.min(100, Math.round(occ / cap * 100)) + '%';
+    if (disp <= 0 && card) { const b = card.querySelector('button'); if (b) { b.textContent = 'POSTI ESAURITI'; b.disabled = true; b.style.opacity = '0.5'; } }
+  } catch (e) { console.warn('Disponibilità non caricata', e); }
 }
 
 async function openMappa(spettacolo) {
@@ -647,7 +681,7 @@ function aggiornaQuantitaUI() {
   document.getElementById('q-meno').disabled = n <= 0;
   document.getElementById('q-piu').disabled = n >= max;
   const resto = postiDisponibiliLibero();
-  document.getElementById('q-info').textContent = resto <= 0 ? 'Posti esauriti' : (resto <= 20 ? 'Ultimi ' + resto + ' posti disponibili' : 'Massimo ' + MAX_POSTI + ' persone per prenotazione');
+  document.getElementById('q-info').innerHTML = resto <= 0 ? '<b>Posti esauriti</b>' : 'Posti disponibili: <b>' + resto + '</b> su ' + capienzaSpettacolo + (resto <= 20 ? ' · ultimi posti!' : '') + '<br><span style="opacity:.7">Massimo ' + MAX_POSTI + ' persone per prenotazione</span>';
 }
 let mappaCurScale = 1;
 function applyMappaScale() {
