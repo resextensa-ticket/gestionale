@@ -54,6 +54,7 @@ body { font-family: "DM Mono", monospace; background: var(--sfondo); color: var(
 .card-mese-ora { color: rgba(255,255,255,0.5); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; }
 .card-titolo { font-family: "Cormorant Garamond", serif; font-size: 22px; font-weight: 400; color: white; letter-spacing: 0.03em; line-height: 1.2; }
 .card-body { padding: 18px 24px; }
+.card-poster { display: block; width: 100%; max-height: 360px; object-fit: cover; background: #ECE8E3; }
 .card-teatro { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--testo-light); margin-bottom: 6px; }
 .card-desc { font-size: 11px; color: var(--testo-light); line-height: 1.6; margin-bottom: 16px; }
 .card-footer { display: flex; align-items: center; justify-content: space-between; }
@@ -452,6 +453,7 @@ function renderSpettacoli() {
         </div>
         <div class="card-titolo">${s.titolo}</div>
       </div>
+      ${s.locandina ? `<img class="card-poster" src="${s.locandina}" alt="Locandina: ${String(s.titolo || '').replace(/"/g, '&quot;')}" loading="lazy">` : ''}
       <div class="card-body">
         <div class="card-teatro">${teatro ? teatro.nome + ' — ' + teatro.citta : '—'}</div>
         ${s.descrizione ? `<div class="card-desc">${s.descrizione.slice(0,100)}${s.descrizione.length>100?'...':''}</div>` : ''}

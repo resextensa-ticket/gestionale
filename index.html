@@ -1025,7 +1025,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(200,169,126,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.10</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(200,169,126,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.11</div>
     </div>
   </div>
 
@@ -1362,6 +1362,17 @@
         <label>Descrizione</label>
         <textarea id="s-descrizione" placeholder="Breve descrizione dello spettacolo..."></textarea>
       </div>
+      <div class="form-group">
+        <label>Locandina (facoltativa)</label>
+        <div style="display:flex;align-items:center;gap:14px">
+          <div id="s-locandina-preview" style="width:72px;height:100px;border:1px dashed var(--bordo);display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--testo-light);text-align:center;background:white;flex-shrink:0;overflow:hidden">Nessuna</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <input type="file" id="s-locandina-file" accept="image/*" onchange="onLocandinaScelta(this)" style="font-size:11px">
+            <button type="button" class="btn btn-outline" id="s-locandina-rimuovi" style="font-size:10px;padding:5px 10px;display:none;width:fit-content" onclick="rimuoviLocandina()">Rimuovi locandina</button>
+          </div>
+        </div>
+        <div class="form-hint">Immagine JPG o PNG: viene ridimensionata automaticamente (basta una piccola, circa 600 px).</div>
+      </div>
       <div class="form-row">
         <div class="form-group">
           <label>Teatro *</label>
@@ -1496,6 +1507,8 @@ let prenotazioni = [];
 let utenti = [];
 let editingTeatroId = null;
 let editingSpettacoloId = null;
+let locandinaCorrente = null;      // data URL della locandina da salvare
+let locandinaRimossa = false;      // true se in modifica l'utente toglie la locandina
 let settoriCount = 0;
 
 // ══════════════════════════════════════════
@@ -2119,7 +2132,7 @@ function renderSpettacoli() {
     const perc = capienza > 0 ? Math.round(prenotSp / capienza * 100) : 0;
     return `
       <tr>
-        <td><div class="td-title">${s.titolo}</div></td>
+        <td><div style="display:flex;align-items:center;gap:10px">${s.locandina ? `<img src="${s.locandina}" alt="" style="width:30px;height:42px;object-fit:cover;border:1px solid var(--bordo);flex-shrink:0">` : ''}<div class="td-title">${s.titolo}</div></div></td>
         <td>${teatro ? teatro.nome : '<span class="text-muted">—</span>'}</td>
         <td>${data ? data.toLocaleDateString('it') + ' ' + data.toLocaleTimeString('it', {hour:'2-digit',minute:'2-digit'}) : '—'}</td>
         <td>${(() => {
@@ -2171,6 +2184,7 @@ function openModalSpettacolo(id = null) {
       document.getElementById('s-stato').value = s.stato || 'bozza';
       document.getElementById('s-tipologia').value = tipologiaSpettacolo(s);
       toggleTipologia();
+      locandinaCorrente = s.locandina || null;
     }
   } else {
     document.getElementById('s-titolo').value = '';
@@ -2181,7 +2195,11 @@ function openModalSpettacolo(id = null) {
     document.getElementById('s-stato').value = 'bozza';
     document.getElementById('s-tipologia').value = 'pagamento';
     toggleTipologia();
+    locandinaCorrente = null;
   }
+  locandinaRimossa = false;
+  const _fi = document.getElementById('s-locandina-file'); if (_fi) _fi.value = '';
+  mostraAnteprimaLocandina();
   openModal('modal-spettacolo');
 }
 
@@ -2200,6 +2218,62 @@ function tipologiaSpettacolo(s) {
   const gratis = !s || !s.prezzi || s.prezzi.length === 0 || s.prezzi.every(p => !p.importo);
   if (!gratis) return 'pagamento';
   return (s && s.prenotazione_obbligatoria === false) ? 'libero' : 'prenotazione';
+}
+
+function mostraAnteprimaLocandina() {
+  const box = document.getElementById('s-locandina-preview');
+  const btn = document.getElementById('s-locandina-rimuovi');
+  if (!box) return;
+  if (locandinaCorrente) {
+    box.innerHTML = '';
+    const im = document.createElement('img');
+    im.src = locandinaCorrente;
+    im.alt = 'Anteprima locandina';
+    im.style.cssText = 'width:100%;height:100%;object-fit:cover';
+    box.appendChild(im);
+    if (btn) btn.style.display = 'inline-flex';
+  } else {
+    box.textContent = 'Nessuna';
+    if (btn) btn.style.display = 'none';
+  }
+}
+
+function onLocandinaScelta(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { toast('Scegli un file immagine', 'error'); input.value = ''; return; }
+  if (file.size > 10 * 1024 * 1024) { toast('Immagine troppo grande (max 10 MB)', 'error'); input.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const MAXW = 600, MAXH = 850;
+      const r = Math.min(1, MAXW / img.width, MAXH / img.height);
+      const w = Math.max(1, Math.round(img.width * r)), h = Math.max(1, Math.round(img.height * r));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      let q = 0.82, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 140000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      locandinaCorrente = out;
+      locandinaRimossa = false;
+      mostraAnteprimaLocandina();
+    };
+    img.onerror = () => toast('Impossibile leggere l\'immagine', 'error');
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function rimuoviLocandina() {
+  locandinaCorrente = null;
+  locandinaRimossa = true;
+  const fi = document.getElementById('s-locandina-file');
+  if (fi) fi.value = '';
+  mostraAnteprimaLocandina();
 }
 
 function toggleTipologia() {
@@ -2264,6 +2338,8 @@ async function salvaSpettacolo() {
     tipologia,
     prenotazione_obbligatoria: tipologia !== 'libero',
   };
+  if (locandinaCorrente) data.locandina = locandinaCorrente;
+  else if (editingSpettacoloId && locandinaRimossa) data.locandina = firebase.firestore.FieldValue.delete();
 
   try {
     if (editingSpettacoloId) {
