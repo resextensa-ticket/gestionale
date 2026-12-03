@@ -139,6 +139,15 @@ body { font-family: "DM Mono", monospace; background: var(--sfondo); color: var(
 .spettacolo-card:hover .card-arrow { color: var(--accento); }
 .spettacolo-card:hover .card-badge { background: rgba(245,196,0,0.15); color: var(--accento); }
 
+.card-poster { display: block; width: 100%; height: auto; max-height: 560px; object-fit: contain; background: #ECE8E3; }
+.spettacolo-card.solo-info { cursor: default; }
+.spettacolo-card.solo-info:hover { background: white; }
+.spettacolo-card.solo-info:hover .card-titolo { color: var(--nero); }
+.spettacolo-card.solo-info:hover .card-teatro { color: var(--testo-light); }
+.spettacolo-card.solo-info:hover .card-desc { color: var(--testo-light); }
+.spettacolo-card.solo-info:hover .card-data-num { color: var(--nero); }
+.spettacolo-card.solo-info:hover .card-data-label { color: var(--testo-light); }
+.spettacolo-card.solo-info:hover .card-badge { background: inherit; color: inherit; }
 .card-top { padding: 32px 32px 24px; flex: 1; }
 .card-data { display: flex; align-items: baseline; gap: 6px; margin-bottom: 20px; }
 .card-data-num {
@@ -386,15 +395,22 @@ async function init() {
           const giorno = d.getDate();
           const mese = d.toLocaleDateString('it', {month:'short'}).toUpperCase();
           const ora = d.toLocaleTimeString('it', {hour:'2-digit', minute:'2-digit'});
-          const isGratuito = !s.prezzi || s.prezzi[0]?.importo === 0;
+          const _gratis = !s.prezzi || s.prezzi.length === 0 || s.prezzi.every(p => !p.importo);
+          const tip = s.tipologia || (!_gratis ? 'pagamento' : (s.prenotazione_obbligatoria === false ? 'libero' : 'prenotazione'));
+          const soloInfo = tip === 'libero' || tip === 'pagamento_loco';
           const prezzoMin = s.prezzi && s.prezzi.length ? Math.min(...s.prezzi.map(p => p.importo)) : 0;
-          const badgeText = isGratuito ? 'Ingresso libero' : 'Da € ' + prezzoMin.toFixed(2);
+          const badgeText = tip === 'libero' ? 'Ingresso libero'
+            : tip === 'pagamento_loco' ? 'Pagamento in loco'
+            : tip === 'prenotazione' ? 'Con prenotazione'
+            : (prezzoMin > 0 ? 'Da € ' + prezzoMin.toFixed(2) : 'A pagamento');
+          const esc = x => String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 
           // Calcola posti disponibili
           const capienza = (teatro.settori || []).reduce((acc, st) =>
             acc + (st.file || []).reduce((a, f) => a + (f.posti || []).length, 0), 0);
 
-          return `<a class="spettacolo-card" href="biglietteria.html?s=${s.id}">
+          return `<${soloInfo ? 'div' : 'a'} class="spettacolo-card${soloInfo ? ' solo-info' : ''}"${soloInfo ? '' : ` href="biglietteria.html?s=${s.id}"`}>
+            ${s.locandina ? `<img class="card-poster" src="${esc(s.locandina)}" alt="Locandina: ${esc(s.titolo)}" loading="lazy">` : ''}
             <div class="card-top">
               <div class="card-data">
                 <div class="card-data-num">${giorno}</div>
@@ -403,12 +419,13 @@ async function init() {
               <div class="card-titolo">${s.titolo}</div>
               <div class="card-teatro">${teatro.nome || ''} ${teatro.citta ? '— ' + teatro.citta : ''}</div>
               ${s.descrizione ? `<div class="card-desc">${s.descrizione}</div>` : ''}
+              ${soloInfo && s.info_ingresso ? `<div class="card-desc">${esc(s.info_ingresso)}</div>` : ''}
             </div>
             <div class="card-bottom">
               <span class="card-badge">${badgeText}</span>
-              <span class="card-arrow">→</span>
+              ${soloInfo ? '' : '<span class="card-arrow">→</span>'}
             </div>
-          </a>`;
+          </${soloInfo ? 'div' : 'a'}>`;
         }).join('') + '</div>';
     }
   } catch(e) {
