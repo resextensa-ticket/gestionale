@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.18</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.19</div>
     </div>
   </div>
 
@@ -3179,13 +3179,12 @@ function renderMappaSpettacolo() {
 }
 
 function clickPostoLibero(div, key) {
-  if (postiSelezionatiMappa.has(key)) {
-    postiSelezionatiMappa.delete(key);
-    div.classList.remove('selezionato');
-  } else {
-    postiSelezionatiMappa.add(key);
-    div.classList.add('selezionato');
-  }
+  const _sel = !postiSelezionatiMappa.has(key);
+  if (_sel) { postiSelezionatiMappa.add(key); div.classList.add('selezionato'); }
+  else { postiSelezionatiMappa.delete(key); div.classList.remove('selezionato'); }
+  const _num = key.substring(key.lastIndexOf('-') + 1);
+  const _c = getSeatColors('libero', _sel);
+  div.innerHTML = makeSeatSVG(_num, _c.body, _c.arm, _c.back, _c.num);
   document.getElementById('mappa-sp-sel-count').textContent = postiSelezionatiMappa.size;
   document.getElementById('btn-riserva-posti').disabled = postiSelezionatiMappa.size === 0;
 }
@@ -3220,8 +3219,8 @@ async function riservaPosti() {
   if (postiSelezionatiMappa.size === 0) return;
   const biglietti = [];
   postiSelezionatiMappa.forEach(key => {
-    const parts = key.split('-');
-    biglietti.push({ settore_id: parts[0], fila: parts[1], posto: parseInt(parts[2]), importo: 0 });
+    const _i2 = key.lastIndexOf('-'), _i1 = key.lastIndexOf('-', _i2 - 1);
+    biglietti.push({ settore_id: key.substring(0, _i1), fila: key.substring(_i1 + 1, _i2), posto: parseInt(key.substring(_i2 + 1)), importo: 0 });
   });
   try {
     await db.collection('prenotazioni').add({
