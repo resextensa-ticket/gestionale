@@ -401,7 +401,7 @@ async function init() {
           const prezzoMin = s.prezzi && s.prezzi.length ? Math.min(...s.prezzi.map(p => p.importo)) : 0;
           const badgeText = tip === 'libero' ? 'Ingresso libero'
             : tip === 'pagamento_loco' ? 'Pagamento in loco'
-            : tip === 'prenotazione' ? 'Con prenotazione'
+            : tip === 'prenotazione' ? 'PRENOTA ORA'
             : (prezzoMin > 0 ? 'Da € ' + prezzoMin.toFixed(2) : 'A pagamento');
           const esc = x => String(x == null ? '' : x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 

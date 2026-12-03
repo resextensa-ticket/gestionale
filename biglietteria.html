@@ -510,7 +510,7 @@ function renderSpettacoli() {
         <div class="card-teatro">${teatro ? teatro.nome + ' — ' + teatro.citta : '—'}</div>
         ${s.descrizione ? `<div class="card-desc">${s.descrizione.slice(0,100)}${s.descrizione.length>100?'...':''}</div>` : ''}
         <div class="card-footer">
-          <span class="card-badge">${tip === 'libero' ? 'Ingresso libero' : tip === 'pagamento_loco' ? 'Pagamento in loco' : tip === 'prenotazione' ? 'Con prenotazione' : 'A pagamento'}</span>
+          <span class="card-badge">${tip === 'libero' ? 'Ingresso libero' : tip === 'pagamento_loco' ? 'Pagamento in loco' : tip === 'prenotazione' ? 'PRENOTA ORA' : 'A pagamento'}</span>
           <span class="card-posti" id="disp-${s.id}">${senza ? (capSp ? 'Posti disponibili: … / ' + capSp : '') : (!soloInfo && teatro && teatro.capienza_totale ? teatro.capienza_totale + ' posti' : '')}</span>
         </div>
         ${cta}
