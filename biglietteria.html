@@ -58,6 +58,9 @@ body { font-family: "DM Mono", monospace; background: var(--sfondo); color: var(
 .view.active { display: block; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
+  .nota-solidale { background: var(--accento, #F5C400); color: #0A0A0A; padding: 16px 20px; margin: 0 0 20px; font-family: "Cormorant Garamond", serif; font-size: 19px; line-height: 1.4; text-align: center; }
+  .contatto-prenot { font-size: 12px; letter-spacing: 0.04em; color: #666; margin: 0 0 24px; }
+  .contatto-prenot a { color: #0A0A0A; font-weight: 600; }
 .page-heading { font-family: "Cormorant Garamond", serif; font-size: 36px; font-weight: 300; letter-spacing: 0.04em; margin-bottom: 8px; }
 .page-sub { font-size: 11px; color: var(--testo-light); letter-spacing: 0.08em; margin-bottom: 36px; }
 
@@ -207,6 +210,8 @@ input:focus { border-color: var(--nero); }
   <div class="view active" id="view-spettacoli">
     <div class="page-heading">Prossimi spettacoli</div>
     <div class="page-sub">Seleziona uno spettacolo per prenotare il tuo posto</div>
+    <div class="contatto-prenot">Per informazioni sulle prenotazioni: <a href="mailto:prenotazioni@resextensa.it">prenotazioni@resextensa.it</a></div>
+    <div class="nota-solidale">L’intero incasso sarà devoluto a sostegno del progetto DAMA di Bari, attraverso l’Associazione Sorrisi nel Cuore ODV.</div>
     <div class="spettacoli-grid" id="spettacoli-grid">
       <div class="empty-state">
         <div class="empty-icon">◎</div>
