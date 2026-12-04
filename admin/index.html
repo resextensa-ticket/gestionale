@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.20</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.21</div>
     </div>
   </div>
 
@@ -1166,11 +1166,11 @@
             <tr>
               <th>#</th>
               <th>Cliente</th>
-              <th>Spettacolo</th>
+              <th>Spettacolo / data</th>
               <th>Posti</th>
               <th>Importo</th>
               <th>Stato</th>
-              <th>Data</th>
+              <th>Prenotata il</th>
               <th></th>
             </tr>
           </thead>
@@ -2483,6 +2483,8 @@ function renderPrenotazioniList(list) {
     const sp = spettacoli.find(s => s.id === p.spettacolo_id);
     const posti = (p.biglietti || []).map(postoCorto).join(', ');
     const data = p.creata_il ? p.creata_il.toDate().toLocaleDateString('it') : '—';
+    const _d = sp && sp.data_ora && sp.data_ora.toDate ? sp.data_ora.toDate() : null;
+    const dataSp = _d ? _d.toLocaleDateString('it', {weekday:'short', day:'numeric', month:'short', year:'numeric'}) + ' · ore ' + _d.toLocaleTimeString('it', {hour:'2-digit', minute:'2-digit'}) : '';
     return `
       <tr>
         <td><span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--testo-light)">#${p.id.slice(-6).toUpperCase()}</span></td>
@@ -2490,7 +2492,10 @@ function renderPrenotazioniList(list) {
           <div style="font-size:12px">${p.cliente?.nome || ''} ${p.cliente?.cognome || ''}</div>
           <div style="font-size:10px;color:var(--testo-light)">${p.cliente?.email || ''}</div>
         </td>
-        <td>${sp ? sp.titolo : '—'}</td>
+        <td>
+          <div>${sp ? sp.titolo : '—'}</div>
+          ${dataSp ? `<div style="font-size:11px;font-weight:600;color:var(--accento-scuro, #9a7400);margin-top:2px">${dataSp}</div>` : ''}
+        </td>
         <td><span style="font-size:11px">${posti || '—'}</span></td>
         <td style="font-size:11px;font-family:'DM Mono',monospace">${p.importo_totale > 0 ? '€ ' + Number(p.importo_totale).toFixed(2) : '<span style=\"color:var(--testo-light)\">—</span>'}</td>
         <td><span class="badge badge-${p.stato}">${p.stato}</span></td>
