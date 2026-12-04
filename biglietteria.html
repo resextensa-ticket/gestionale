@@ -232,7 +232,7 @@ input:focus { border-color: var(--nero); }
       </div>
       <div class="selezione-box">
         <div class="selezione-label">Posti selezionati</div>
-        <div class="selezione-posti"><span id="sel-count">0</span><span style="font-size:16px;color:var(--testo-light)">/4</span></div>
+        <div class="selezione-posti"><span id="sel-count">0</span><span style="font-size:16px;color:var(--testo-light)">/<span id="max-posti-label">10</span></span></div>
         <div class="selezione-lista" id="sel-lista">Clicca sui posti</div>
         <div id="sel-totale" style="display:none;margin-top:8px;font-size:13px;color:var(--accento-dark);font-family:Cormorant Garamond,serif;font-weight:600"></div>
       </div>
@@ -440,7 +440,7 @@ let currentSpettacolo = null, currentTeatro = null;
 let postiPrenotati = new Set();
 let postiSelezionati = [];
 let timerInterval = null;
-const MAX_POSTI = 4;
+const MAX_POSTI = 10;
 
 async function init() {
   const params = new URLSearchParams(window.location.search);
