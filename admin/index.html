@@ -1030,7 +1030,7 @@
     <div class="page-title" id="page-title">Dashboard <span>/ Panoramica</span></div>
     <div style="display:flex;align-items:center;gap:14px">
       <div class="topbar-actions" id="topbar-actions"></div>
-      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.19</div>
+      <div style="font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;color:var(--testo-light);background:rgba(245,196,0,0.1);border:1px solid var(--bordo);padding:4px 10px;white-space:nowrap">v 1.20</div>
     </div>
   </div>
 
@@ -1471,6 +1471,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-functions-compat.js"></script>
 
 <script>
 // ══════════════════════════════════════════
@@ -1586,7 +1587,7 @@ function showApp() {
 
   if (currentUserData) {
     nm.textContent = nomeCompleto;
-    rl.textContent = ruolo;
+    rl.textContent = isSuperAdmin() ? 'superadmin' : ruolo;
     av.textContent = (currentUserData.nome || 'A')[0].toUpperCase();
   }
 
@@ -1602,7 +1603,7 @@ function showApp() {
       scanner: 'Scanner - validazione QR ingresso',
       responsabile_teatro: 'Responsabile Teatro — dashboard e scanner'
     }[ruolo] || ruolo;
-    document.getElementById('benvenuto-ruolo').textContent = ruoloLabel;
+    document.getElementById('benvenuto-ruolo').textContent = isSuperAdmin() ? 'Superadmin — accesso completo e gestione password degli account' : ruoloLabel;
 
     // Mostra teatro assegnato per responsabile
     if (ruolo === 'responsabile_teatro' && currentUserData?.teatro_id) {
@@ -2537,6 +2538,70 @@ async function cancellaPrenotazione(id) {
 // ══════════════════════════════════════════
 // UTENTI
 // ══════════════════════════════════════════
+// ══════════════════════════════════════════
+// SUPERADMIN — cambio password degli account
+// ══════════════════════════════════════════
+const SUPERADMIN_EMAIL = 'nderobertis@gmail.com';
+function isSuperAdmin() {
+  return !!(currentUser && currentUser.email && currentUser.email.toLowerCase() === SUPERADMIN_EMAIL);
+}
+let _pwdUid = null;
+function apriCambioPassword(uid) {
+  if (!isSuperAdmin()) return;
+  const u = utenti.find(x => x.id === uid);
+  if (!u) return;
+  _pwdUid = uid;
+  document.getElementById('pwd-utente-label').textContent = ((u.nome || '') + ' ' + (u.cognome || '')).trim() + ' — ' + (u.email || '') + ' (' + (u.ruolo === 'scanner' ? 'operatore ingressi' : u.ruolo) + ')';
+  ['pwd-nuova', 'pwd-conferma'].forEach(id => { const el = document.getElementById(id); el.value = ''; el.type = 'password'; });
+  document.getElementById('pwd-mostra').checked = false;
+  document.getElementById('pwd-errore').style.display = 'none';
+  openModal('modal-password');
+}
+function pwdMostra(on) {
+  ['pwd-nuova', 'pwd-conferma'].forEach(id => { document.getElementById(id).type = on ? 'text' : 'password'; });
+}
+function pwdErrore(msg) {
+  const el = document.getElementById('pwd-errore');
+  el.textContent = msg; el.style.display = 'block';
+}
+async function salvaNuovaPassword() {
+  if (!isSuperAdmin() || !_pwdUid) return;
+  const a = document.getElementById('pwd-nuova').value;
+  const b = document.getElementById('pwd-conferma').value;
+  if (a.length < 8) { pwdErrore('La password deve avere almeno 8 caratteri.'); return; }
+  if (a !== b) { pwdErrore('Le due password non coincidono.'); return; }
+  const u = utenti.find(x => x.id === _pwdUid);
+  if (!confirm('Impostare la nuova password per ' + ((u && u.email) || 'questo utente') + '?\nSe è connesso, verrà disconnesso.')) return;
+  const btn = document.getElementById('pwd-salva');
+  btn.disabled = true;
+  try {
+    const call = firebase.app().functions('europe-west3').httpsCallable('impostaPassword');
+    await call({ uid: _pwdUid, password: a });
+    closeModal('modal-password');
+    toast('Password aggiornata per ' + ((u && u.email) || 'utente'));
+  } catch (e) {
+    if (e.code === 'functions/not-found' || e.code === 'functions/unavailable') {
+      pwdErrore('La funzione sul server non è ancora pubblicata. Usa "Invia link per email" oppure pubblica la funzione (vedi istruzioni).');
+    } else if (e.code === 'functions/permission-denied') {
+      pwdErrore('Operazione non consentita per questo account.');
+    } else {
+      pwdErrore('Errore: ' + (e.message || e.code));
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+async function inviaLinkResetUtente() {
+  if (!isSuperAdmin() || !_pwdUid) return;
+  const u = utenti.find(x => x.id === _pwdUid);
+  if (!u || !u.email) { pwdErrore('Email non disponibile per questo utente.'); return; }
+  try {
+    await auth.sendPasswordResetEmail(u.email);
+    closeModal('modal-password');
+    toast('Link di reimpostazione inviato a ' + u.email);
+  } catch (e) { pwdErrore('Errore: ' + (e.message || e.code)); }
+}
+
 function renderUtenti() {
   const tbody = document.getElementById('utenti-tbody');
   if (utenti.length === 0) {
@@ -2549,7 +2614,8 @@ function renderUtenti() {
       <td style="font-size:11px">${u.email || '—'}</td>
       <td><span class="badge badge-${u.ruolo === 'admin' || u.ruolo === 'editor' ? 'pubblicato' : 'bozza'}">${u.ruolo === 'scanner' ? 'operatore' : u.ruolo}</span></td>
       <td style="font-size:11px;color:var(--testo-light)">${u.creato_da ? 'Da: ' + u.creato_da : '—'}</td>
-      <td>
+      <td style="white-space:nowrap">
+        ${isSuperAdmin() ? `<button class="btn btn-outline" style="font-size:10px;padding:5px 8px;margin-right:6px" title="Cambia password" onclick="apriCambioPassword('${u.id}')">🔑 Password</button>` : ''}
         ${u.id !== currentUser?.uid ? `<button class="btn btn-danger" style="font-size:10px;padding:5px 8px" onclick="eliminaUtente('${u.id}', '${(u.nome||'')+' '+(u.cognome||'')}')">✕</button>` : '<span style="font-size:10px;color:var(--testo-light)">tu</span>'}
       </td>
     </tr>
@@ -3378,6 +3444,30 @@ async function eliminaUtente(uid, nome) {
 </script>
 
 <!-- MODAL NUOVO UTENTE -->
+<div class="modal-overlay" id="modal-password">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-header">
+      <div class="modal-title">Cambia password</div>
+      <button class="modal-close" onclick="closeModal('modal-password')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:12px;margin-bottom:16px;padding:10px 12px;background:rgba(245,196,0,0.1);border:1px solid var(--bordo)" id="pwd-utente-label"></div>
+      <div class="form-group"><label>Nuova password * (min. 8 caratteri)</label><input type="password" id="pwd-nuova" autocomplete="new-password"></div>
+      <div class="form-group"><label>Conferma password *</label><input type="password" id="pwd-conferma" autocomplete="new-password"></div>
+      <div class="checkbox-group" style="margin-top:4px">
+        <input type="checkbox" id="pwd-mostra" onchange="pwdMostra(this.checked)">
+        <label for="pwd-mostra">Mostra password</label>
+      </div>
+      <div id="pwd-errore" style="display:none;margin-top:12px;padding:10px 12px;background:#fdecea;border:1px solid #e6a8a1;color:#8a1f14;font-size:12px"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="inviaLinkResetUtente()" style="margin-right:auto">Invia link per email</button>
+      <button class="btn btn-outline" onclick="closeModal('modal-password')">Annulla</button>
+      <button class="btn btn-primary" id="pwd-salva" onclick="salvaNuovaPassword()">Imposta password</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-utente">
   <div class="modal">
     <div class="modal-header">
